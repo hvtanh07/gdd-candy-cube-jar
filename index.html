@@ -805,35 +805,74 @@ function jarSVG(x,y,w,h,c,n,fill){
     `<rect class="f${c}" x="${x+3}" y="${y}" width="${w-6}" height="10" rx="4"/>`+
     `<rect x="${x+5}" y="${y+h/2-3}" width="${w-10}" height="17" rx="4" fill="var(--paper)"/><text x="${x+w/2}" y="${y+h/2+5.5}" dy=".34em" text-anchor="middle" fill="var(--ink)" style="font:800 13px var(--display)">${n}</text>`;
 }
+/* hero loop: a yellow jar goes up and pulls 6 yellow cubes, that uncovers the purple filling, so the waiting purple jar fills up too */
+const FY=[[2,4,1],[1,4,2],[2,4,0],[0,4,2],[2,4,-1],[-1,4,2]],FP=[[1,4,1],[1,4,0],[0,4,1],[1,4,-1]];
+const vpos=([x,y,z])=>[170+(x-z)*11,150+(x+z)*6-y*12];
+const FIELD={D:8.6,tracks:()=>{
+  const out=[];
+  const pull=(cubes,cls,t0,gap,jx)=>{
+    cubes.forEach((q,k)=>{
+      const [x,y]=vpos(q),a=t0+k*gap,b=a+.65,dx=jx-x,dy=256-(y+6);
+      out.push([`.${cls}s${k}`,'opacity',[[0,1],[a,1],[a+.03,0]]],
+        [`.${cls}f${k}`,'opacity',[[0,0],[a,0],[a+.03,1],[b-.04,1],[b,0]]],
+        [`.${cls}f${k}`,'transform',[[a,T(0,0,1)],[a+.25,T(dx*.4,dy*.12-16,.95)],[b,T(dx,dy,.5)]]]);
+    });
+    for(let k=0;k<=cubes.length;k++){
+      const on=t0+(k-1)*gap+.65,off=t0+k*gap+.65,f=k===0?[[0,1]]:[[0,0],[on,0],[on+.03,1]];
+      if(k<cubes.length)f.push([off,1],[off+.03,0]);
+      out.push([`.${cls}n${k}`,'opacity',f]);
+    }
+    const end=t0+(cubes.length-1)*gap+.65;
+    out.push([`.${cls}lv`,'transform',[[t0+.6,'scaleY(.02)'],[end,'scaleY(1)']]],
+      [`.${cls}lv`,'opacity',[[0,0],[t0+.6,0],[t0+.65,.75]]]);
+    return end;
+  };
+  const e1=pull(FY,'y',1.9,.35,125),e2=pull(FP,'p',2.4,.5,67);
+  const leave=t=>[[t+.2,T(0,0,1)],[t+.4,T(0,0,1.12)],[t+1,T(60,-150,.35)]];
+  out.push(...tapTracks(.5),
+    ['.yj','transform',[[.9,T(20,76,1.15)],[1.25,T(8,20,1.15)],[1.6,T(0,0,1)],...leave(e1)]],
+    ['.yj','opacity',[[0,1],[e1+.7,1],[e1+1,0]]],
+    ['.pj','transform',leave(e2)],['.pj','opacity',[[0,1],[e2+.7,1],[e2+1,0]]],
+    ['.wt','opacity',[[0,1],[2.4,1],[2.6,0]]],
+    ['.nx','transform',[[1.5,T(0,0,1)],[1.95,T(0,-66,1.15)]]],
+    ['.fs','opacity',[[0,0],[.3,1],[FIELD.D-.4,1],[FIELD.D,0]]]);
+  return out;
+}};
 function fieldSVG(label){
-  /* statue: a round two-layer cake, a bite on the front corner shows the hidden filling */
-  let cubes=[];
+  /* statue: a round two-layer cake with a hidden purple filling */
+  const key=q=>q.slice(0,3).join(),fl=new Map(),cubes=[];
+  FY.forEach((q,k)=>fl.set(key(q),'y'+'s'+k));FP.forEach((q,k)=>fl.set(key(q),'p'+'s'+k));
   for(let y=0;y<6;y++){const r=y<3?3.6:2.6;
     for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       const d=Math.hypot(x,z);if(d>r)continue;
-      if(y>=1&&y<3&&x>=2&&z>=1)continue;
-      const inner=d<r-1.05;
-      cubes.push([x,y,z,inner?7:(y===2||y===5?5:4)]);
+      cubes.push([x,y,z,y===5?5:d<r-1.05?7:(y===2?5:4)]);
     }}
   cubes.push([0,6,0,1]);
   cubes.sort((p,q)=>(p[0]+p[2]+p[1])-(q[0]+q[2]+q[1])||p[1]-q[1]);
-  const has=new Set(cubes.map(q=>q.slice(0,3).join())),seen=([x,y,z])=>!(has.has([x+1,y,z].join())&&has.has([x,y+1,z].join())&&has.has([x,y,z+1].join()));
-  const statue=cubes.filter(seen).map(([x,y,z,c])=>vox(170+(x-z)*11,150+(x+z)*6-y*12,c)).join('');
+  const has=new Set(cubes.map(key).filter(k=>!fl.has(k))),seen=([x,y,z])=>!(has.has(key([x+1,y,z]))&&has.has(key([x,y+1,z]))&&has.has(key([x,y,z+1])));
+  const statue=cubes.filter(seen).map(q=>{const [cx,cy]=vpos(q),v=vox(cx,cy,q[3]),f=fl.get(key(q));return f?`<g class="${f}">${v}</g>`:v;}).join('');
+  const fb='transform-box:fill-box;transform-origin:center';
+  const flyers=(a,cls,c)=>a.map((q,k)=>{const [cx,cy]=vpos(q);return `<g class="${cls}f${k}" style="${fb};opacity:0">${vox(cx,cy,c)}</g>`;}).join('');
   const stand=`<ellipse cx="170" cy="177" rx="104" ry="35" fill="var(--track)"/><ellipse cx="170" cy="169" rx="104" ry="35" fill="var(--tint)" stroke="var(--muted)" stroke-width="1.4"/>`+
     `<path d="M92 212a96 30 0 0 0 156 0" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><path d="M99 211l-8 0 1 8M241 211l8 0-1 8" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
   let slots=`<rect class="trackfill" x="34" y="240" width="300" height="66" rx="14"/>`;
   for(let i=0;i<5;i++){slots+=`<rect class="slot" x="${42+i*58}" y="247" width="50" height="52" rx="10"/>`;}
-  slots+=jarSVG(47,250,40,46,4,18,.55)+jarSVG(105,250,40,46,7,24,0);
-  const fly=`<path class="belt-dot s4" d="M130 150C104 178 70 200 67 246" pathLength="48" stroke-dasharray="0.001 7.999" style="--o:0px"/>`;
-  const cols=[[[5,32],[4,20]],[[4,28],[7,16]],[[1,1],[5,30]],[[7,12],[4,26]]];
+  /* a jar on the counter that fills up while its number counts down from n to 0 */
+  const live=(x,cls,c,n)=>jarSVG(x,250,40,46,c,'',0)+`<rect class="f${c} ${cls}lv" x="${x+2}" y="262" width="36" height="32" rx="6" style="transform-box:fill-box;transform-origin:bottom;opacity:0"/><rect x="${x+5}" y="270" width="30" height="17" rx="4" fill="var(--paper)"/>`+
+    Array.from({length:n+1},(_,k)=>`<text class="${cls}n${k}" x="${x+20}" y="278.5" dy=".34em" text-anchor="middle" fill="var(--ink)" style="font:800 13px var(--display)${k?';opacity:0':''}">${n-k}</text>`).join('');
+  const wait=`<g class="wt"><rect x="46" y="233" width="42" height="15" rx="7.5" fill="var(--c4)"/><text x="67" y="240.5" dy=".35em" text-anchor="middle" fill="#18203A" style="font:700 10.5px var(--display)">${lang==='vi'?'Đợi':'Wait'}</text></g>`;
+  const cols=[[[5,32],[4,20]],[null,[5,16]],[[1,1],[5,30]],[[7,12],[4,26]]];
   let front='',rest='';
-  cols.forEach((c,i)=>{const x=52+i*70;front+=jarSVG(x,322,46,54,c[0][0],c[0][1],0);rest+=jarSVG(x+3,392,40,46,c[1][0],c[1][1],0);});
+  cols.forEach((c,i)=>{const x=52+i*70,b=jarSVG(x+3,392,40,46,c[1][0],c[1][1],0);
+    if(c[0])front+=jarSVG(x,322,46,54,c[0][0],c[0][1],0);
+    rest+=c[0]?b:`<g class="nx" style="${fb}">${b}</g>`;});
   return `<svg viewBox="0 0 340 466" role="img" aria-label="${esc(label)}">
     <g class="part part-B">${stand}${pin(26,190,'B')}</g>
-    <g class="part part-A">${statue}${pin(62,70,'A')}</g>
-    <g class="part part-C">${slots}${fly}${pin(18,273,'C')}</g>
-    <g class="part part-D">${front}${pin(26,349,'D')}</g>
-    <g class="part part-E">${rest}${pin(26,415,'E')}</g>
+    <g class="part part-A"><g class="fs">${statue}</g>${pin(62,70,'A')}</g>
+    <g class="part part-C">${slots}<g class="fs"><g class="pj" style="${fb}">${live(47,'p',7,4)}${wait}</g></g>${pin(18,273,'C')}</g>
+    <g class="part part-E"><g class="fs">${rest}</g>${pin(26,415,'E')}</g>
+    <g class="part part-D"><g class="fs">${front}<g class="yj" style="${fb};transform:${T(20,76,1.15)}">${live(105,'y',4,6)}</g><g>${tap(145,349).replace('opacity:0',fb+';opacity:0')}</g></g>${pin(26,349,'D')}</g>
+    <g class="part part-A"><g class="fs">${flyers(FY,'y',4)}${flyers(FP,'p',7)}</g></g>
   </svg>`;
 }
 
@@ -2026,6 +2065,9 @@ function view(l){
   const day=(title,body)=>`<div class="sub"><h3><span>${title}</span></h3>${body}</div>`;
   B['change-note']=`<p class="sec-intro">${t('Changes made to this GDD, newest day first.','Các thay đổi của tài liệu này, ngày mới nhất ở trên cùng.')}</p>`+
     day(t('30 Dec 2026','30/12/2026'),
+      ent(t('Hero sketch','Hình minh họa đầu trang'),ul([
+        t(`Now loops through one move: jar up, candy pulled, filling uncovered, full jars leave.`,`Chạy lặp một lượt chơi: đặt hũ, hút kẹo, lộ nhân, hũ đầy rời quầy.`)
+      ]))+
       ent(t('New document','Tài liệu mới'),ul([
         t(`Created this GDD from the template.`,`Tạo tài liệu này từ template.`),
         t(`Core rules, FTUE steps, core objects and core SFX written from the reference game Candy Cube Jars.`,`Viết luật chơi chính, các bước FTUE, đối tượng chính và SFX chính theo game tham khảo Hũ Kẹo Khối.`),
@@ -2270,6 +2312,17 @@ function kfs(frames,prop,D){
   return f.map(([t,v,e])=>({offset:Math.min(1,Math.max(0,t/D)),[prop]:v,easing:e||'ease-in-out'}));
 }
 function applyDemo(st){const run=st.vis&&!st.user;st.anims.forEach(a=>{try{if(run)a.play();else a.pause();}catch(e){}});}
+/* hero loop: same frames format as DEMOS, paused by the button under the sketch */
+let fieldAnims=[];
+function applyField(){fieldAnims.forEach(a=>{try{if(paused)a.pause();else a.play();}catch(e){}});}
+function startField(){
+  fieldAnims.forEach(a=>{try{a.cancel();}catch(e){}});fieldAnims=[];
+  const box=$('#field');if(!box||!Element.prototype.animate)return;
+  FIELD.tracks().forEach(([sel,prop,frames])=>box.querySelectorAll(sel).forEach(el=>{
+    try{fieldAnims.push(el.animate(kfs(frames,prop,FIELD.D),{duration:FIELD.D*1000,iterations:Infinity}));}catch(e){}
+  }));
+  applyField();
+}
 function startDemos(){
   demoStates.forEach(st=>st.anims.forEach(a=>{try{a.cancel();}catch(e){}}));demoStates=[];
   if(demoIO){demoIO.disconnect();demoIO=null;}
@@ -2303,6 +2356,7 @@ function render(){
   spyEls=$$('[data-spy]',main);
   runSearch(false);
   spy();
+  startField();
   startDemos();
   lbsUI();
   ceTabsUI();
@@ -2344,7 +2398,7 @@ document.addEventListener('click',e=>{
   const db=tg.closest('.demo-btn');
   if(db){const st=db.closest('.demo')._demo;const on=db.getAttribute('aria-pressed')!=='true';db.setAttribute('aria-pressed',on?'true':'false');db.setAttribute('aria-label',on?UI[lang].playDemo:UI[lang].pauseDemo);if(st){st.user=on;applyDemo(st);}return;}
   const pb=tg.closest('#pauseBtn');
-  if(pb){paused=!paused;$('#field').classList.toggle('paused',paused);pb.textContent=paused?UI[lang].play:UI[lang].pause;return;}
+  if(pb){paused=!paused;$('#field').classList.toggle('paused',paused);applyField();pb.textContent=paused?UI[lang].play:UI[lang].pause;return;}
   const lg=tg.closest('.legend button');
   if(lg){
     const was=lg.getAttribute('aria-pressed')==='true';
